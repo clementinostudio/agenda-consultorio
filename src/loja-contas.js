@@ -45,20 +45,28 @@ export function totaisDia(L, dia) {
 
 // O que deveria estar na gaveta: o troco do começo + vendas em dinheiro + o que foi posto
 // − os gastos pagos com o dinheiro da gaveta − o que foi tirado (retiradas)
+// Zerou a gaveta (zeradoEm no caixa do dia): o troco vira 0 e só conta o que foi anotado depois disso.
+// Não é retirada: as vendas continuam no total do dia, só não entram mais na conta da gaveta.
 export function gaveta(L, dia) {
   const c = L.caixas.find(x => x.id === dia) || {};
+  const z = Number(c.zeradoEm) || 0;
+  const depois = x => !z || (Number(x.criado) || 0) > z;
   const troco = c.troco != null ? Number(c.troco) : trocoSugerido(L, dia);
-  const vendas = somaV(doDia(L.vendas, dia).filter(v => v.pag === "dinheiro"), v => v.total);
-  const gastos = somaV(doDia(L.gastos, dia).filter(g => g.daGaveta), g => g.valor);
-  const ms = doDia(L.movs, dia);
+  const vendas = somaV(doDia(L.vendas, dia).filter(v => v.pag === "dinheiro" && depois(v)), v => v.total);
+  const gastos = somaV(doDia(L.gastos, dia).filter(g => g.daGaveta && depois(g)), g => g.valor);
+  const ms = doDia(L.movs, dia).filter(depois);
   const reforcos = somaV(ms.filter(m => m.tipo === "reforco"), m => m.valor);
   const retiradas = somaV(ms.filter(m => m.tipo === "retirada"), m => m.valor);
-  return { troco: r2(troco), vendas, gastos, reforcos, retiradas, esperado: r2(troco + vendas + reforcos - gastos - retiradas), fechado: c.contado != null ? c : null };
+  return { troco: r2(troco), vendas, gastos, reforcos, retiradas, esperado: r2(troco + vendas + reforcos - gastos - retiradas), fechado: c.contado != null ? c : null,
+    zeradoEm: z || null, zeradoHora: z ? c.zeradoHora || null : null };
 }
-// o troco que ficou na gaveta no último dia fechado antes deste
+// o troco do dia: o que ficou na gaveta no último dia fechado antes deste
+// (um dia que foi zerado e não foi fechado também vale: fica o que entrou na gaveta depois de zerar)
 export function trocoSugerido(L, dia) {
-  const ant = L.caixas.filter(x => x.id < dia && x.contado != null).sort((a, b) => b.id.localeCompare(a.id))[0];
-  return ant ? Number(ant.deixou != null ? ant.deixou : ant.contado) || 0 : 0;
+  const ant = L.caixas.filter(x => x.id < dia && (x.contado != null || x.zeradoEm)).sort((a, b) => b.id.localeCompare(a.id))[0];
+  if (!ant) return 0;
+  if (ant.contado == null) return gaveta(L, ant.id).esperado;
+  return Number(ant.deixou != null ? ant.deixou : ant.contado) || 0;
 }
 
 // Os produtos que mais saíram no período (pela quantidade)

@@ -774,7 +774,7 @@ export function acoesDoTrabalho(N) {
       const troco = d.troco !== undefined ? centavos(d.troco) : G.troco, contado = centavos(d.contado);
       const esperado = centavos(troco + G.vendas + G.reforcos - G.gastos - G.retiradas), dif = centavos(contado - esperado);
       const deixou = zeroOk(d.deixou) ? centavos(d.deixou) : Math.min(contado, troco || contado);
-      naLoja(L, "caixa", { id: dia, dia, troco, contado, esperado, dif, deixou, por: L.eu, hora: horaAgora(), pix: T.porPag.pix, cartao: centavos(T.porPag.debito + T.porPag.credito), criado: antes ? antes.criado : Date.now() });
+      naLoja(L, "caixa", { id: dia, dia, ...(G.zeradoEm ? { zeradoEm: G.zeradoEm, zeradoHora: G.zeradoHora } : {}), troco, contado, esperado, dif, deixou, por: L.eu, hora: horaAgora(), pix: T.porPag.pix, cartao: centavos(T.porPag.debito + T.porPag.credito), criado: antes ? antes.criado : Date.now() });
       return { ok: true, esperado, dif, deixou };
     },
     // lojaFaltaAdicionar { itens: [{ id, texto }] }: "2 leite condensado" vira 2× leite condensado (o app separa por

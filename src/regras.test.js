@@ -6,7 +6,7 @@ import { fonteDaVisita, limparOrigem } from "./origem.js";
 import { faseCortesia } from "./plano.js";
 import { valorDaSessao, lerNumero } from "./ferramentas-contas.js";
 import { porExtenso, cpfValido, fmtCPF, dataLonga } from "./documentos-pdf.js";
-import { pixCopiaECola } from "./loja-contas.js";
+import { pixCopiaECola, gaveta } from "./loja-contas.js";
 import { pagadorDoExtrato, separarPix } from "./pix-auto.js";
 import { confirmacaoDe, confirmado } from "./link-regras.js";
 
@@ -110,4 +110,24 @@ test("Confirmação: a resposta do paciente e a marcação à mão", () => {
   assert.equal(confirmacaoDe(false), null);
   assert.equal(confirmado({ r: "remarcar" }), false);
   assert.equal(confirmado({ r: "sim" }), true);
+});
+
+test("Loja: zerar a gaveta começa a conta do zero, sem virar dinheiro tirado", () => {
+  const dia = "2026-12-06", ontem = "2026-12-05", z = 2000;
+  const L = {
+    caixas: [{ id: ontem, dia: ontem, contado: 61.6, deixou: 61.6 }],
+    vendas: [{ dia, pag: "dinheiro", total: 45.5, criado: 1000 }, { dia, pag: "pix", total: 24, criado: 1100 }],
+    gastos: [], movs: [],
+  };
+  // antes de zerar: troco de ontem + venda em dinheiro
+  assert.equal(gaveta(L, dia).esperado, 107.1);
+  // zerou: troco 0 e nada do que veio antes conta; nenhuma retirada
+  L.caixas.push({ id: dia, dia, troco: 0, zeradoEm: z });
+  const G = gaveta(L, dia);
+  assert.equal(G.esperado, 0); assert.equal(G.retiradas, 0); assert.equal(G.troco, 0);
+  // o que vende depois de zerar entra
+  L.vendas.push({ dia, pag: "dinheiro", total: 10, criado: z + 1 });
+  assert.equal(gaveta(L, dia).esperado, 10);
+  // e o dia seguinte começa com o que ficou depois de zerar (não volta o troco antigo)
+  assert.equal(gaveta(L, "2026-12-07").troco, 10);
 });

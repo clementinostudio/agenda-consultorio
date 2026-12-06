@@ -209,29 +209,24 @@ export function LojaCaixa({ loja: L, conta, act, tema }) {
   );
 }
 
-// Zerar tudo: a gaveta vai para R$ 0,00 e o dia seguinte começa do zero.
-// O troco do começo vira 0, o que entrou no dia (vendas em dinheiro, dinheiro posto, menos gastos e o que já foi tirado)
-// vira uma retirada "Zerou a gaveta", e o caixa do dia fica fechado em 0 (com troco 0 para o dia seguinte).
-// As vendas continuam anotadas: são elas que dão o total do dia, o Pix e o cartão.
+// Zerar a gaveta: a conta da gaveta começa do zero agora. O troco do começo vira 0 e só entra o que for anotado
+// depois (gaveta() em loja-contas.js). Não é retirada: nada aparece como "Dinheiro tirado" e as vendas continuam
+// no total do dia, no Pix e no cartão. Se o caixa do dia já estava fechado, ele fica fechado em zero.
 const ZEROU = "Zerou a gaveta";
 const temAlgoNaGaveta = (L, dia) => { const G = gaveta(L, dia); return G.esperado > 0 || G.troco > 0 || !!(G.fechado && Number(G.fechado.deixou) > 0); };
 async function zerarTudo(L, dia) {
-  // as retiradas que o próprio botão fez antes saem (viram uma só, com o valor certo)
-  const antigas = L.movs.filter(m => m.dia === dia && m.tipo === "retirada" && m.desc === ZEROU);
-  for (const m of antigas) await L.apagar("mov", m.id);
-  const ms = L.movs.filter(m => m.dia === dia && !antigas.includes(m));
-  const G = gaveta(L, dia), T = totaisDia(L, dia);
-  const reforcos = somaV(ms.filter(m => m.tipo === "reforco"), m => m.valor), retiradas = somaV(ms.filter(m => m.tipo === "retirada"), m => m.valor);
-  const resto = Math.round((G.vendas + reforcos - G.gastos - retiradas) * 100) / 100;
-  if (resto > 0) await L.salvar("mov", { tipo: "retirada", valor: resto, desc: ZEROU, dia, hora: horaAgora(), autor: L.eu, criado: Date.now() });
-  const f = G.fechado;
-  await L.salvar("caixa", { id: dia, dia, troco: 0, contado: 0, esperado: 0, dif: 0, deixou: 0, zerado: true, por: L.eu, hora: horaAgora(), pix: T.porPag.pix, cartao: Math.round((T.porPag.debito + T.porPag.credito) * 100) / 100, criado: f ? f.criado : Date.now() });
+  // as retiradas que o botão antigo lançava saem: não foi dinheiro tirado de verdade
+  for (const m of L.movs.filter(m => m.dia === dia && m.tipo === "retirada" && m.desc === ZEROU)) await L.apagar("mov", m.id);
+  const c = L.caixas.find(x => x.id === dia) || {};
+  const fechado = c.contado != null;
+  await L.salvar("caixa", { ...c, id: dia, dia, troco: 0, zeradoEm: Date.now(), zeradoHora: horaAgora(), zerado: undefined,
+    ...(fechado ? { contado: 0, esperado: 0, dif: 0, deixou: 0 } : {}), criado: c.criado || Date.now() });
 }
 function ZerarTudo({ L, dia, act, bloqueado, depois }) {
   if (!temAlgoNaGaveta(L, dia)) return null;
   const hoje = dia === todayISO();
   return <ConfirmButton label="Zerar a gaveta" titulo={`Zerar tudo ${hoje ? "hoje" : `em ${dm(dia)}`}?`}
-    texto="A gaveta e o troco do começo vão para R$ 0,00, o caixa do dia fica fechado em zero e o dia seguinte começa sem troco. As vendas continuam anotadas."
+    texto="A gaveta e o troco do começo vão para R$ 0,00 e a conta começa de novo a partir de agora. Não fica nada como dinheiro tirado. As vendas continuam anotadas no total do dia."
     acao="Zerar" onConfirm={async () => {
       if (bloqueado) return act.toast("A assinatura da loja acabou: peça para quem criou a loja renovar.");
       await zerarTudo(L, dia); vibrar("ok"); act.toast("Gaveta zerada"); depois && depois();
@@ -619,12 +614,12 @@ function FecharSheet({ L, conta, onClose, act }) {
   const esperado = Math.round((trocoN + G.vendas + G.reforcos - G.gastos - G.retiradas) * 100) / 100;
   const somaNotas = Math.round(CEDULAS.reduce((s, c) => s + c * (notas[c] || 0), 0) * 100) / 100;
   const contadoN = verNotas ? somaNotas : num(contado);
-  const temContado = verNotas ? somaNotas > 0 : contado.trim() !== "";
+  const temContado = verNotas ? somaNotas > 0 : (contado.trim() !== "" || esperado === 0); // gaveta zerada: o 0,00 já vale
   const dif = Math.round((contadoN - esperado) * 100) / 100;
   const deixouN = deixou.trim() === "" ? Math.min(contadoN, trocoN || contadoN) : num(deixou);
-  const ms = L.movs.filter(m => m.dia === dia);
+  const ms = L.movs.filter(m => m.dia === dia && (!G.zeradoEm || (Number(m.criado) || 0) > G.zeradoEm));
   const salvar = async () => {
-    await L.salvar("caixa", { id: dia, dia, troco: trocoN, contado: contadoN, esperado, dif, deixou: deixouN, por: L.eu, hora: horaAgora(), pix: T.porPag.pix, cartao: Math.round((T.porPag.debito + T.porPag.credito) * 100) / 100, criado: f ? f.criado : Date.now() });
+    await L.salvar("caixa", { id: dia, dia, ...(G.zeradoEm ? { zeradoEm: G.zeradoEm, zeradoHora: G.zeradoHora } : {}), troco: trocoN, contado: contadoN, esperado, dif, deixou: deixouN, por: L.eu, hora: horaAgora(), pix: T.porPag.pix, cartao: Math.round((T.porPag.debito + T.porPag.credito) * 100) / 100, criado: f ? f.criado : Date.now() });
     vibrar(Math.abs(dif) < 0.01 ? "ok" : "aviso");
     act.toast(Math.abs(dif) < 0.01 ? "Caixa fechado: bateu certinho!" : dif > 0 ? `Caixa fechado: sobrou ${brlReal(dif)}` : `Caixa fechado: faltou ${brlReal(-dif)}`);
     onClose();
@@ -641,12 +636,13 @@ function FecharSheet({ L, conta, onClose, act }) {
       <div className="fields"><Field label="Dia" htmlFor="lf-d"><input id="lf-d" type="date" value={dia} max={hoje} onChange={e => e.target.value && setDia(e.target.value)} /></Field></div>
       <div className="lj-contas">
         <div className="lj-conta edit"><label htmlFor="lf-t">Troco do começo</label><input id="lf-t" inputMode="decimal" value={troco} onChange={e => setTroco(soNumero(e.target.value))} aria-label="Troco que tinha na gaveta no começo do dia" /></div>
-        <Linha l="Vendas em dinheiro" v={G.vendas} sinal="+ " />
+        <Linha l={G.zeradoEm ? "Vendas depois de zerar" : "Vendas em dinheiro"} v={G.vendas} sinal="+ " />
         {G.reforcos > 0 && <Linha l="Dinheiro posto" v={G.reforcos} sinal="+ " />}
         {G.gastos > 0 && <Linha l="Gastos pagos da gaveta" v={G.gastos} sinal="− " />}
         {G.retiradas > 0 && <Linha l="Dinheiro tirado" v={G.retiradas} sinal="− " />}
         <div className="lj-conta total"><span>Deveria ter na gaveta</span><b className="num">{brlReal(esperado)}</b></div>
       </div>
+      {G.zeradoEm && <div className="hint">Zerou a gaveta{G.zeradoHora ? ` às ${G.zeradoHora}` : ""}: a conta começou de novo, com troco R$ 0,00.</div>}
       {ms.length > 0 && <div className="lj-movs">{ms.map(m => <button key={m.id} className="lj-mov" onClick={() => act.abrirLoja("mov", { inicial: m })}>{m.tipo === "retirada" ? "Tirou" : "Pôs"} {brl(m.valor)}{m.desc ? ` · ${m.desc}` : ""} · {m.hora}</button>)}</div>}
 
       <div className="lj-contar">
