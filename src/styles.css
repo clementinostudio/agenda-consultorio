@@ -2381,6 +2381,7 @@ a.perfil-row { text-decoration: none; }
 .lj-acoes{display:flex;gap:8px;overflow-x:auto;scrollbar-width:none}
 .lj-acoes::-webkit-scrollbar{display:none}
 .lj-gaveta{padding-bottom:14px}
+.lj-gaveta .btn.danger{margin-top:8px}
 .lj-gaveta-v{display:grid;gap:2px;margin:4px 0 12px;font-family:var(--f-display);font-size:30px;font-weight:600}
 .lj-gaveta-v small{font-family:var(--f-body);color:var(--muted);font-weight:600;font-size:13px}
 .lj-ok{color:var(--mint);font-weight:700;display:inline-flex;align-items:center;gap:4px}

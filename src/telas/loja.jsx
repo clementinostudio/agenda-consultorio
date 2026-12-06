@@ -183,6 +183,14 @@ export function LojaCaixa({ loja: L, conta, act, tema }) {
             <div className="panel-head"><h3>Na gaveta agora</h3>{G.fechado && <small className="lj-ok"><I.check /> fechado às {G.fechado.hora}</small>}</div>
             <div className="lj-gaveta-v"><Money v={G.esperado} /><small>em dinheiro, pelo que foi anotado</small></div>
             <button className="btn ghost" onClick={() => act.abrirLoja("fechar", {})}><I.wallet /> {G.fechado ? "Ver o fechamento" : "Contar e fechar o caixa"}</button>
+            {/* zerar: vira uma retirada do valor todo (fica anotado e dá para desfazer apagando a retirada) */}
+            {G.esperado > 0 && <ConfirmButton label="Zerar a gaveta" titulo={`Zerar a gaveta (${brlReal(G.esperado)})?`}
+              texto="Fica anotado como dinheiro tirado do caixa hoje e a gaveta vai para R$ 0,00. As vendas continuam anotadas. Para desfazer, apague a retirada no fechamento do caixa."
+              acao="Zerar" onConfirm={async () => {
+                if (bloqueado) return act.toast("A assinatura da loja acabou: peça para quem criou a loja renovar.");
+                await L.salvar("mov", { tipo: "retirada", valor: G.esperado, desc: "Zerou a gaveta", dia: hoje, hora: horaAgora(), autor: L.eu, criado: Date.now() });
+                vibrar("ok"); act.toast("Gaveta zerada");
+              }} />}
           </section>
 
           <section className="panel">
